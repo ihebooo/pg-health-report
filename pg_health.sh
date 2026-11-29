@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pg_health.sh - one-script PostgreSQL health report (Markdown or HTML).
+# pg_health.sh - one-script PostgreSQL health report (Markdown, HTML or JSON).
 #
 # Read-only: it only runs SELECT queries. A role with pg_monitor is enough.
 # See --help for usage and exit codes.
@@ -12,12 +12,13 @@ usage() {
   cat <<EOF
 Usage: $PROG [options] [psql connection options...]
 
-Print a health report of a PostgreSQL server in Markdown or HTML.
+Print a health report of a PostgreSQL server in Markdown, HTML or JSON.
 
 Options:
   -o, --output FILE   write the report to FILE instead of stdout
-                      (a FILE ending in .html selects --format html)
-  -f, --format FMT    md (default) or html: one self-contained page
+                      (a FILE ending in .html or .json selects that format)
+  -f, --format FMT    md (default), html (one self-contained page) or
+                      json (server details + every check, for scripts)
       --to-html FILE  convert a saved Markdown report to HTML and exit
                       (no database connection)
   -h, --help          show this help and exit
@@ -155,7 +156,7 @@ while (($#)); do
       shift 2
       ;;
     -f|--format)
-      [[ $# -ge 2 && ( $2 == md || $2 == html ) ]] || die "$1 needs md or html (see --help)"
+      [[ $# -ge 2 && ( $2 == md || $2 == html || $2 == json ) ]] || die "$1 needs md, html or json (see --help)"
       format=$2
       shift 2
       ;;
@@ -173,6 +174,7 @@ done
 if [[ -z $format ]]; then
   format=md
   [[ $output == *.html ]] && format=html
+  [[ $output == *.json ]] && format=json
 fi
 
 # -h alone means help, as in most tools; "-h HOST" is passed to psql.
@@ -687,8 +689,39 @@ report() {
   cat "$body"
 }
 
+# js STRING - STRING as a JSON string literal (quotes included).
+js() {
+  local s=$1
+  s=${s//\\/\\\\} s=${s//\"/\\\"}
+  s=${s//$'\t'/\\t} s=${s//$'\n'/\\n} s=${s//$'\r'/\\r}
+  printf '"%s"' "$s"
+}
+
+# report_json - the overview and every check status as one JSON object.
+# Uses the same summary as the Markdown report, worst first.
+report_json() {
+  local names=(OK WARN CRIT) line level sep="" check st hint
+  printf '{"tool":"pg_health.sh","version":%s,"generated":%s,' "$(js "$VERSION")" "$(js "$(date -u '+%Y-%m-%dT%H:%M:%SZ')")"
+  printf '"server":{"version":%s,"address":%s,"port":%s,"role":%s,"uptime":%s,"user":%s,"database":%s},' \
+    "$(js "$version")" "$(js "$addr")" "$port" "$(js "${role%% *}")" "$(js "$uptime")" "$(js "$user")" "$(js "$db")"
+  printf '"status":%s,"checks":[' "$(js "${names[$worst]}")"
+  for level in CRIT WARN OK; do
+    for line in "${summary[@]}"; do
+      IFS='|' read -r check st hint <<<"$line"
+      [[ $st == "$level" ]] || continue
+      printf '%s{"check":%s,"status":%s,"hint":%s}' "$sep" "$(js "$check")" "$(js "$st")" "$(js "$hint")"
+      sep=","
+    done
+  done
+  printf ']}\n'
+}
+
 render() {
-  if [[ $format == html ]]; then
+  if [[ $format == json ]]; then
+    # sections fill the summary in this shell; their Markdown is not needed
+    report >/dev/null
+    report_json
+  elif [[ $format == html ]]; then
     # not "report | md_to_html": the pipe would run report in a subshell and
     # lose the statuses that make the exit code
     md=$(mktemp)

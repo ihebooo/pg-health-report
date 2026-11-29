@@ -19,6 +19,7 @@ status, so the same script works by hand, from cron, or as a Nagios / Zabbix che
 git clone https://github.com/ihebooo/pg-health-report.git && cd pg-health-report
 ./pg_health.sh -h db.example.com -U monitor -d appdb              # Markdown on stdout
 ./pg_health.sh -h db.example.com -U monitor -d appdb -o report.html  # one HTML page
+./pg_health.sh -h db.example.com -U monitor -d appdb -f json | jq .status   # for scripts
 ```
 
 Or only the script:
@@ -46,8 +47,8 @@ The script only runs `SELECT`s.
 ```text
 pg_health.sh [options] [psql connection options...]
 
-  -o, --output FILE   write the report to FILE (a FILE ending in .html selects HTML)
-  -f, --format FMT    md (default) or html
+  -o, --output FILE   write the report to FILE (.html / .json select that format)
+  -f, --format FMT    md (default), html or json
       --to-html FILE  convert a saved Markdown report to HTML, no database needed
   -h, --help          help          -V, --version   version
 ```
@@ -99,6 +100,23 @@ command[check_pg_health]=/opt/pg-health-report/pg_health.sh -d appdb -o /var/tmp
 
 The exit code drives the alert state; the full report is in the HTML file for whoever picks up the alert.
 
+### JSON, for dashboards and scripts
+
+`-f json` prints one object: server details, the overall status and every check with its hint,
+worst first — the same checks as the Markdown summary.
+
+```json
+{"tool":"pg_health.sh","version":"0.1.0","generated":"2026-11-30T07:00:00Z",
+ "server":{"version":"16.4","address":"192.0.2.10","port":5432,"role":"primary", ...},
+ "status":"WARN",
+ "checks":[{"check":"Table bloat","status":"WARN","hint":"up to 85.0 % bloat on public.orders — ..."}, ...]}
+```
+
+```bash
+# Zabbix agent: overall status as a number (0 OK, 1 WARN, 2 CRIT)
+UserParameter=pg.health.status,/opt/pg-health-report/pg_health.sh -d appdb -f json | jq '{"OK":0,"WARN":1,"CRIT":2}[.status]'
+```
+
 ## Try it on a test server
 
 `tests/seed.sh` builds a demo database with one example of every problem (a bloated table, dead rows,
@@ -123,7 +141,7 @@ docker rm -f pg
 - [x] OK / WARN / CRIT with a hint per check, exit codes
 - [x] `--format html`, `--to-html`
 - [ ] configurable thresholds (`--warn-cache 98`, …)
-- [ ] `--json` output for dashboards
+- [x] `--format json` for dashboards and scripts
 - [ ] all databases in one run
 
 Ideas and bug reports: [open an issue](https://github.com/ihebooo/pg-health-report/issues).

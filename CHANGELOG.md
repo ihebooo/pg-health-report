@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `--format json` (or `-o report.json`): server details, overall status and every check with its hint,
+  worst first; checked in CI against the seeded demo database.
+
 ## [0.1.0] — 2026-11-23
 
 First release.

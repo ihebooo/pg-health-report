@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/check-report.sh - run pg_health.sh on the database built by tests/seed.sh
 # and check that every seeded problem is reported with the right status, in
-# Markdown and in HTML.
+# Markdown, HTML and JSON.
 #
 # Usage: tests/check-report.sh [DBNAME]   (default: pg_health_demo)
 set -euo pipefail
@@ -32,13 +32,15 @@ check_not() {  # check_not <description> <grep -E pattern> <file>
 set +e
 ./pg_health.sh -d "$demo" -o "$out/report.md"; rc_md=$?
 ./pg_health.sh -d "$demo" -o "$out/report.html"; rc_html=$?
+./pg_health.sh -d "$demo" -o "$out/report.json"; rc_json=$?
 set -e
 
 md=$out/report.md
 html=$out/report.html
+json=$out/report.json
 
 echo "# exit codes"
-for run in "Markdown:$rc_md" "HTML:$rc_html"; do
+for run in "Markdown:$rc_md" "HTML:$rc_html" "JSON:$rc_json"; do
   if [[ ${run#*:} -eq 1 ]]; then
     echo "ok   - ${run%%:*} run exits 1 (WARN)"
   else
@@ -72,6 +74,23 @@ check "html page"                    '^<!doctype html>$' "$html"
 check "WARN badge in the summary"    '<td><span class="st WARN">WARN</span></td>' "$html"
 check "bloat table header"           '<th>Table</th><th>Size</th><th>Estimated bloat</th><th>Bloat %</th>' "$html"
 check_not "no raw Markdown left"     '^\||\*\*|^#' "$html"
+
+echo "# json"
+jcheck() {  # jcheck <description> <jq expression that must be true>
+  if jq -e "$2" "$json" >/dev/null 2>&1; then
+    echo "ok   - $1"
+  else
+    echo "FAIL - $1   (jq: $2)"
+    fails=$((fails + 1))
+  fi
+}
+jcheck "valid JSON, overall WARN"        '.status == "WARN"'
+jcheck "server details"                  '.server.role == "primary" and (.server.version | test("^1[0-9]")) and (.server.port > 0)'
+jcheck "bloat is a WARN check"           'any(.checks[]; .check == "Table bloat" and .status == "WARN" and (.hint | test("bloat")))'
+jcheck "inactive slot is a WARN check"   'any(.checks[]; .check == "Replication" and .status == "WARN")'
+jcheck "wraparound is OK"                'any(.checks[]; .check == "XID wraparound" and .status == "OK")'
+jcheck "same checks as the Markdown summary" "(.checks | length) == $(grep -cE '^\| [^|]+ \| (OK|WARN|CRIT) \| ' "$md")"
+jcheck "worst first"                     '[.checks[].status] | . == (map(select(. == "CRIT")) + map(select(. == "WARN")) + map(select(. == "OK")))'
 
 echo
 if (( fails )); then
