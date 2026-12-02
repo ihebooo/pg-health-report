@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions: [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] — 2026-12-02
 
 ### Added
 - `--format json` (or `-o report.json`): server details, overall status and every check with its hint,
@@ -26,4 +26,5 @@ First release.
 - CI: ShellCheck, the full report against PostgreSQL 16, a monitoring-role run, and a job with
   `pg_stat_statements` preloaded.
 
+[0.2.0]: https://github.com/ihebooo/pg-health-report/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ihebooo/pg-health-report/releases/tag/v0.1.0

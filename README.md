@@ -25,7 +25,7 @@ git clone https://github.com/ihebooo/pg-health-report.git && cd pg-health-report
 Or only the script:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/ihebooo/pg-health-report/v0.1.0/pg_health.sh
+curl -fsSLO https://raw.githubusercontent.com/ihebooo/pg-health-report/v0.2.0/pg_health.sh
 chmod +x pg_health.sh
 ```
 
@@ -106,7 +106,7 @@ The exit code drives the alert state; the full report is in the HTML file for wh
 worst first — the same checks as the Markdown summary.
 
 ```json
-{"tool":"pg_health.sh","version":"0.1.0","generated":"2026-11-30T07:00:00Z",
+{"tool":"pg_health.sh","version":"0.2.0","generated":"2026-11-30T07:00:00Z",
  "server":{"version":"16.4","address":"192.0.2.10","port":5432,"role":"primary", ...},
  "status":"WARN",
  "checks":[{"check":"Table bloat","status":"WARN","hint":"up to 85.0 % bloat on public.orders — ..."}, ...]}
